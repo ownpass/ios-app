@@ -1,0 +1,95 @@
+name: iOS
+
+on:
+  push:
+    branches: [master]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    env:
+      RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ios-app
+      # The test vectors live in ownpass/spec.
+      - uses: actions/checkout@v7
+        with:
+          repository: ownpass/spec
+          path: docs
+      - name: Test
+        working-directory: ios-app/Core
+        run: swift test
+      - name: Set the version from the tag
+        if: env.RELEASE == 'true'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          IFS=. read -r major minor patch <<< "$version"
+          echo "VERSION_NAME=$version" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$((major * 10000 + minor * 100 + patch))" >> "$GITHUB_ENV"
+      - name: Make the Xcode project
+        working-directory: ios-app
+        run: |
+          brew install xcodegen
+          xcodegen
+      # Nobody here has an iPhone: this shows that the app starts, and what its first screen looks like.
+      - name: Start the app in a simulator
+        working-directory: ios-app
+        run: |
+          xcodebuild -project OwnPass.xcodeproj -scheme OwnPass -configuration Debug -derivedDataPath build \
+            -destination 'generic/platform=iOS Simulator' -quiet build
+          device="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/OwnPass.app
+          xcrun simctl launch "$device" io.github.ownpass.ios
+          sleep 10
+          mkdir -p dist
+          xcrun simctl io "$device" screenshot dist/start.png
+          # An app that crashed is not in this list any more.
+          xcrun simctl spawn "$device" launchctl list | grep -q io.github.ownpass.ios
+      - name: Upload the screenshot
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot
+          path: ios-app/dist/start.png
+          if-no-files-found: error
+      # Signed with no identity: whoever installs it signs it again with their own (see the README).
+      - name: Build the IPA
+        working-directory: ios-app
+        run: |
+          xcodebuild -project OwnPass.xcodeproj -scheme OwnPass -configuration Release -derivedDataPath build \
+            -destination 'generic/platform=iOS' -quiet CODE_SIGNING_ALLOWED=NO \
+            ${VERSION_NAME:+MARKETING_VERSION="$VERSION_NAME" CURRENT_PROJECT_VERSION="$VERSION_CODE"} build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/OwnPass.app Payload/
+          # The ad-hoc signature carries the entitlements, which a signing tool reads.
+          codesign -f -s - --entitlements AutoFill/AutoFill.entitlements Payload/OwnPass.app/PlugIns/AutoFill.appex
+          codesign -f -s - --entitlements App/OwnPass.entitlements Payload/OwnPass.app
+          zip -qry dist/ownpass.ipa Payload
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: ownpass-ipa
+          path: ios-app/dist/ownpass.ipa
+          if-no-files-found: error
+      - name: Take the release notes from the changelog
+        if: env.RELEASE == 'true'
+        run: |
+          awk -v version="[${GITHUB_REF_NAME#v}]" '/^## / { on = ($2 == version); next } /^\[[^]]*\]: / { on = 0 } on' ios-app/CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md"
+      - name: Release
+        if: env.RELEASE == 'true'
+        working-directory: ios-app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ipa="ownpass-$VERSION_NAME.ipa"
+          cp dist/ownpass.ipa "$ipa"
+          shasum -a 256 "$ipa" > "$ipa.sha256"
+          gh release create "$GITHUB_REF_NAME" "$ipa" "$ipa.sha256" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"

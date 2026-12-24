@@ -1,0 +1,10 @@
+.build/
+.swiftpm/
+Package.resolved
+*.xcodeproj/
+build/
+dist/
+App/Info.plist
+AutoFill/Info.plist
+.DS_Store
+*.entitlements
