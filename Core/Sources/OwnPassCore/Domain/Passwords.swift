@@ -4,6 +4,11 @@ import Foundation
 public struct Generated: Equatable {
     public let text: String
     public let bits: Double
+
+    public init(text: String, bits: Double) {
+        self.text = text
+        self.bits = bits
+    }
 }
 
 public enum Strength: String {

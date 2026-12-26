@@ -12,6 +12,7 @@ All notable changes to the OwnPass iOS app are listed here. The format is based 
 
 ### Added
 
+- Folders: browse them, make, rename, move and delete them, and choose the folder of an item.
 - The first version of the app: log in, browse and edit the vault, share items, generate passwords, unlock with Face ID
   or Touch ID, and AutoFill.
 

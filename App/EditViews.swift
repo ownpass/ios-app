@@ -65,6 +65,8 @@ struct EditView: View {
     @State private var title: String
     @State private var values: [String: String]
     @State private var generating: FieldName?
+    /// Where a new item goes. Starts as the folder on screen.
+    @State private var folder: String?
 
     init(original: Item) {
         self.original = original
@@ -100,7 +102,11 @@ struct EditView: View {
             Problem(message: app.message)
             Input(label: "Title", value: $title)
             ForEach(type?.fields ?? [], id: \.name) { field(for: $0) }
+            if original == nil, let folders = app.folders, !folders.tree().isEmpty {
+                FolderPicker(label: "Folder", folders: folders, chosen: $folder)
+            }
         }
+        .onAppear { if original == nil, folder == nil { folder = app.folderFilter } }
         .navigationTitle("\(original == nil ? "New" : "Edit") \(type?.label.lowercased() ?? "item")")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -185,7 +191,22 @@ struct EditView: View {
             }
         } else if let newType {
             var made: Item?
-            app.run({ made = try await vault.create(type: newType.id, name: name, fields: edited) }) {
+            let chosen = folder
+            var filed = true
+            app.run({
+                let item = try await vault.create(type: newType.id, name: name, fields: edited)
+                made = item
+                // The item is saved by now, so failing here must not look like it was not.
+                if let chosen {
+                    do {
+                        try await app.folders?.place(item.id, in: chosen)
+                    } catch {
+                        filed = false
+                    }
+                }
+            }) {
+                if !filed { app.toast("The item is saved, but it could not be put in the folder.") }
+                if app.folderFilter != nil { app.folderFilter = filed ? chosen : nil }
                 if let made { onCreated(made.id) }
             }
         }
