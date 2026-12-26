@@ -27,6 +27,7 @@ final class AppModel {
     )
     @ObservationIgnored private var openVault: Vault?
     @ObservationIgnored private var openSharing: Sharing?
+    @ObservationIgnored private var openFolders: Folders?
     /// Lives as long as the open vault.
     @ObservationIgnored private(set) var icons: SiteIcons?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -39,6 +40,9 @@ final class AppModel {
     private(set) var step: LoginStep?
     private(set) var report: SyncReport?
     private(set) var syncedAt: Date?
+    /// The folder on screen, nil when the list is not one folder.
+    var folderFilter: String?
+    private(set) var foldersFailed = false
     /// The person tapped "Lock": do not ask for their face straight away.
     private(set) var lockedByHand = false
     /// Nil until iOS has been asked.
@@ -57,6 +61,7 @@ final class AppModel {
     var state: SessionState { read { manager.state } }
     var vault: Vault? { read { openVault } }
     var sharing: Sharing? { read { openSharing } }
+    var folders: Folders? { read { openFolders } }
     var account: Account? { read { manager.unlocked?.account } }
     var lastLogin: LastLogin? { read { manager.lastLogin } }
     var biometricOn: Bool { read { manager.accountId.map(Biometrics.isEnabled(for:)) == true } }
@@ -90,6 +95,9 @@ final class AppModel {
         if manager.state != .unlocked {
             openVault = nil
             openSharing = nil
+            openFolders = nil
+            folderFilter = nil
+            foldersFailed = false
             icons = nil
             report = nil
             syncedAt = nil
@@ -237,6 +245,7 @@ final class AppModel {
             )
             openVault = vault
             openSharing = Sharing(api: api, vault: vault, me: unlocked)
+            openFolders = Folders(api: api, me: unlocked)
             icons = SiteIcons(api: api)
             revision += 1
             Task { await refreshAutofill() }
@@ -247,12 +256,19 @@ final class AppModel {
     }
 
     func sync() {
-        guard let vault = openVault, let sharing = openSharing else { return }
+        guard let vault = openVault, let sharing = openSharing, let folders = openFolders else { return }
         var result: SyncReport?
         run({
             try await vault.loadTypes()
             try await sharing.loadDirectory()
             result = try await vault.sync()
+            // Without them the vault is still usable, as one flat list.
+            do {
+                try await folders.load()
+                self.foldersFailed = false
+            } catch {
+                self.foldersFailed = true
+            }
         }) {
             if self.openVault === vault {
                 self.report = result

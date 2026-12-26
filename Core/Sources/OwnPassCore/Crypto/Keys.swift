@@ -20,6 +20,7 @@ func deriveRootInBackground(_ password: String, _ kdf: Kdf) async throws -> Root
 /// Associated data: what each ciphertext is bound to (crypto-spec 6.3).
 public enum AAD {
     public static func vaultKey(_ accountId: String) -> String { "ownpass/v1/vault-key:\(accountId)" }
+    public static func folders(_ accountId: String) -> String { "ownpass/v1/folders:\(accountId)" }
     public static func privateKey(_ accountId: String) -> String { "ownpass/v1/account-private-key:\(accountId)" }
     public static func itemKey(_ ownerId: String, _ recordId: String) -> String { "ownpass/v1/item-key:\(ownerId):\(recordId)" }
     public static func itemData(_ ownerId: String, _ recordId: String) -> String { "ownpass/v1/item-data:\(ownerId):\(recordId)" }

@@ -92,6 +92,13 @@ struct ItemView: View {
             }
         }
 
+        if let folders = app.folders, !folders.tree().isEmpty {
+            FolderPicker(label: "Folder", folders: folders, chosen: Binding(
+                get: { folders.folderOf(item.id) },
+                set: { move(item.id, $0) }
+            ))
+        }
+
         Color.clear.frame(height: 0)
             .confirmationDialog(
                 owner ? "Delete \(item.name)?" : "Remove \(item.name)?", isPresented: $confirming, titleVisibility: .visible
@@ -103,11 +110,24 @@ struct ItemView: View {
                         } else {
                             try await vault.leave(item)
                         }
+                        // Tidying only: a place left behind for an item that is gone does no harm.
+                        if let folders = app.folders, folders.folderOf(item.id) != nil {
+                            try? await folders.place(item.id, in: nil)
+                        }
                     }) { dismiss() }
                 }
             } message: {
                 Text(owner ? "This cannot be undone. People you shared it with lose it too." : "The owner keeps it.")
             }
+    }
+
+    private func move(_ itemId: String, _ folder: String?) {
+        guard let folders = app.folders, folders.folderOf(itemId) != folder else { return }
+        app.run({ try await folders.place(itemId, in: folder) }) {
+            // The list follows the item, so it does not drop out of view.
+            if app.folderFilter != nil { app.folderFilter = folder }
+            app.toast("Item moved")
+        }
     }
 }
 
