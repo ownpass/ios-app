@@ -25,7 +25,12 @@ public final class SiteIcons {
         guard let domain = iconDomain(url) else { return nil }
         if let known = found[domain] { return known.isEmpty ? nil : known }
         do {
-            if enabled == nil { enabled = try await api.json("GET", "/v1/server", auth: .none)["icons"]?.boolValue ?? false }
+            if enabled == nil {
+                // The server does icons, and the account did not turn them off.
+                var wanted = try await api.json("GET", "/v1/server", auth: .none)["icons"]?.boolValue ?? false
+                if wanted { wanted = try await api.json("GET", "/v1/account")["websiteIcons"]?.boolValue ?? true }
+                enabled = wanted
+            }
             if enabled != true { return nil }
             let answer = try await api.json("POST", "/v1/icons", body: .object(["domain": .string(domain)]))
             let data = answer["icon"]?["data"]?.stringValue.flatMap { Data(base64Encoded: $0) } ?? Data()

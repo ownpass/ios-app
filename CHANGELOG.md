@@ -6,6 +6,10 @@ All notable changes to the OwnPass iOS app are listed here. The format is based 
 
 ## [Unreleased]
 
+### Changed
+
+- No website icons are asked for when you turned them off for your account.
+
 ### Added
 
 - The first version of the app: log in, browse and edit the vault, share items, generate passwords, unlock with Face ID
