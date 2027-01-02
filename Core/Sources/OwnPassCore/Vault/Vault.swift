@@ -204,6 +204,14 @@ public final class Vault {
         return SaveResult(item: latest, conflictCopy: try await createFrom(.object(payload)))
     }
 
+    /// Takes a passkey off an item. Not worth a conflict copy: a record changed elsewhere fails with 412.
+    public func removePasskey(_ item: Item, credentialId: String) async throws {
+        let data = try seal(item.itemKey, item.ownerId, item.id, removingPasskey(credentialId, from: item.payload))
+        let record = try await api.json("PUT", "/v1/records/\(item.id)", body: .object(["data": .string(data)]), headers: ifMatch(item))
+        defer { saveSeen() }
+        _ = keep(try open(record), record)
+    }
+
     /// Deletes one of our own records: the server keeps a tombstone so other devices learn of it.
     public func delete(_ item: Item) async throws {
         try await api.send("DELETE", "/v1/records/\(item.id)", headers: ifMatch(item))

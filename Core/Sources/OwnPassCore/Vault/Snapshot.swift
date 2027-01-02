@@ -29,15 +29,17 @@ public struct Snapshot: Codable, Sendable {
 
     /// Records that cannot be read, or whose owner's key changed, are left out. Groups are not items.
     public func logins(_ me: Unlocked, pins: Pins) -> [Login] {
-        let merged = mergeTypes(types)
-        let items = records.compactMap { record in
+        OwnPassCore.logins(mergeTypes(types), items(me, pins: pins))
+    }
+
+    public func items(_ me: Unlocked, pins: Pins) -> [Item] {
+        records.compactMap { record in
             try? openRecord(record, me: me) { owner, key in
                 // Only the app pins keys, after it showed them to the person.
                 guard [.pinned, .verified].contains(pins.state(owner, key)) else { throw OwnPassError("Not pinned") }
             }
         }
-
-        return OwnPassCore.logins(merged, items.filter { $0.type != "@group" })
+        .filter { $0.type != "@group" }
     }
 }
 
