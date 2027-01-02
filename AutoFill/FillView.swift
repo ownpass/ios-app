@@ -14,38 +14,30 @@ struct ConfiguredView: View {
     }
 }
 
-struct FillView: View {
-    let urls: [String]
-    let fill: (String, String) -> Void
+/// The unlock form, and after it whatever needs the open vault. The keys are only held while this is on screen.
+struct UnlockedVault<Content: View>: View {
+    let title: String
     let cancel: () -> Void
+    @ViewBuilder let content: (Snapshot, Unlocked, Pins) -> Content
 
     private let snapshot = AppGroup.snapshot?.load()
-    @State private var logins: [Login]?
+    @State private var opened: (me: Unlocked, pins: Pins)?
     @State private var password = ""
-    @State private var query = ""
-    @State private var searching = false
-    @State private var asking: Login?
     @State private var busy = false
     @State private var message: String?
-
-    init(urls: [String], fill: @escaping (String, String) -> Void, cancel: @escaping () -> Void) {
-        self.urls = urls
-        self.fill = fill
-        self.cancel = cancel
-    }
 
     var body: some View {
         NavigationStack {
             Page {
-                if snapshot == nil {
+                if let snapshot, let opened {
+                    content(snapshot, opened.me, opened.pins)
+                } else if snapshot == nil {
                     Hint("Open OwnPass and unlock it once, so that AutoFill has your vault.")
-                } else if let logins {
-                    list(logins)
                 } else {
                     unlockForm
                 }
             }
-            .navigationTitle("Fill with OwnPass")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: cancel) }
@@ -91,7 +83,7 @@ struct FillView: View {
             defer { busy = false }
             do {
                 if let me = try await unlock(snapshot) {
-                    logins = snapshot.logins(me, pins: try Pins(AppGroup.store, accountId: me.account.id))
+                    opened = (me, try Pins(AppGroup.store, accountId: me.account.id))
                     password = ""
                 }
             } catch {
@@ -99,9 +91,34 @@ struct FillView: View {
             }
         }
     }
+}
+
+struct FillView: View {
+    let urls: [String]
+    let fill: (String, String) -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        UnlockedVault(title: "Fill with OwnPass", cancel: cancel) { snapshot, me, pins in
+            LoginList(all: snapshot.logins(me, pins: pins), urls: urls, fill: fill)
+        }
+    }
+}
+
+private struct LoginList: View {
+    let all: [Login]
+    let urls: [String]
+    let fill: (String, String) -> Void
+    @State private var query = ""
+    @State private var searching = false
+    @State private var asking: Login?
+
+    var body: some View {
+        list
+    }
 
     @ViewBuilder
-    private func list(_ all: [Login]) -> some View {
+    private var list: some View {
         let needles = query.lowercased().split(separator: " ")
         let here = all.filter { login in urls.contains { login.isFor($0) } }
         let shown = searching

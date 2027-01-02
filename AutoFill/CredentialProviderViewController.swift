@@ -21,6 +21,40 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         ))
     }
 
+    /// A sign in with a passkey. iOS has checked that the app or website may ask for this relying party.
+    override func prepareCredentialList(
+        for serviceIdentifiers: [ASCredentialServiceIdentifier], requestParameters: ASPasskeyCredentialRequestParameters
+    ) {
+        let rpId = requestParameters.relyingPartyIdentifier
+        show(PasskeyListView(
+            rpId: rpId,
+            allowed: requestParameters.allowedCredentials,
+            use: { [weak self] passkey in
+                let signed = try passkey.sign(clientDataHash: requestParameters.clientDataHash)
+                self?.extensionContext.completeAssertionRequest(using: ASPasskeyAssertionCredential(
+                    userHandle: signed.userHandle,
+                    relyingParty: rpId,
+                    signature: signed.signature,
+                    clientDataHash: requestParameters.clientDataHash,
+                    authenticatorData: signed.authenticatorData,
+                    credentialID: signed.credentialId
+                ))
+            },
+            cancel: { [weak self] in self?.cancel() }
+        ))
+    }
+
+    /// A new passkey would have to reach the server first, and this extension has no session.
+    override func prepareInterface(forPasskeyRegistration registrationRequest: any ASCredentialRequest) {
+        show(NoPasskeyRegistrationView { [weak self] in self?.cancel() })
+    }
+
+    private func cancel() {
+        extensionContext.cancelRequest(withError: NSError(
+            domain: ASExtensionErrorDomain, code: ASExtensionError.userCanceled.rawValue
+        ))
+    }
+
     override func prepareInterfaceForExtensionConfiguration() {
         show(ConfiguredView { [weak self] in self?.extensionContext.completeExtensionConfigurationRequest() })
     }

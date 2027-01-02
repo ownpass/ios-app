@@ -6,6 +6,11 @@ All notable changes to the OwnPass iOS app are listed here. The format is based 
 
 ## [Unreleased]
 
+### Added
+
+- Sign in with your passkeys through AutoFill, and see and remove them with their item. Saving a new passkey on
+  iPhone is not possible yet.
+
 ### Changed
 
 - No website icons are asked for when you turned them off for your account.

@@ -18,6 +18,7 @@ struct ItemView: View {
     let id: String
     @State private var confirming = false
     @State private var editing: Item?
+    @State private var removing: Passkey?
 
     init(id: String) {
         self.id = id
@@ -83,6 +84,35 @@ struct ItemView: View {
             ForEach(type.fields.filter { !(item.fields[$0.name] ?? "").isEmpty && !$0.flags.contains("barcodeFormat") }, id: \.name) { field in
                 FieldRow(field: field, value: item.fields[field.name] ?? "")
                 Divider()
+            }
+        }
+
+        if !item.passkeys.isEmpty {
+            Card {
+                ForEach(item.passkeys) { passkey in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("Passkey for \(passkey.rpId)").font(.medium()).foregroundStyle(Color.opNavy)
+                            Hint(passkey.userName.isEmpty ? "No username" : passkey.userName)
+                        }
+                        Spacer()
+                        if item.access != .view {
+                            Button("Remove", role: .destructive) { removing = passkey }.disabled(app.busy)
+                        }
+                    }
+                    .padding(12)
+                    Divider()
+                }
+            }
+            .confirmationDialog(
+                "Remove this passkey?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                titleVisibility: .visible, presenting: removing
+            ) { passkey in
+                Button("Remove", role: .destructive) {
+                    app.run({ try await vault.removePasskey(item, credentialId: passkey.credentialId) })
+                }
+            } message: { passkey in
+                Text("You can no longer sign in to \(passkey.rpId) with it. Check that you have another way in.")
             }
         }
 

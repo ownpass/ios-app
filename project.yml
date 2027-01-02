@@ -76,6 +76,7 @@ targets:
           NSExtensionAttributes:
             ASCredentialProviderExtensionCapabilities:
               ProvidesPasswords: true
+              ProvidesPasskeys: true
     entitlements:
       path: AutoFill/AutoFill.entitlements
       properties: *entitlements
